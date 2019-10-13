@@ -1,0 +1,1 @@
+**VFXWindow** was designed in a "one window fits all" kind of way. The main purpose is to automatically do the complicated mapping to integrate the GUI into VFX programs, but also open up some convenience functions which otherwise can be hard to keep track of.
