@@ -8,6 +8,8 @@ This is the most basic example of how the class works. With no extra parameters,
         WindowID = 'my_new_window'
         WindowName = 'My New Window'
         WindowDockable = True
+
+        # Note: Never remove **kwargs, any extra required keyword arguments should come after parent=None
         def __init__(self, parent=None, **kwargs):
             super(VFXWindow, self).__init__(parent, **kwargs)
 
@@ -16,27 +18,33 @@ This is the most basic example of how the class works. With no extra parameters,
     if __name__ == '__main__':
         NewWindow.show()
 
-### Window ID
+#### WindowID
 To handle the automatic cleanup, each window can be given a unique `WindowID` attribute. It deals with saving the previous position and dimensions of the window between sessions, and automatically closing any window that's launched a second time.
 
-### Window Title
-It's recommended to set the `WindowName` attribute to give the window a title. While `self.setWindowTitle` can be used (and effort has been made to make sure it works correctly), there's a chance some interfaces may not be able modify the title once the GUI is running.
+#### WindowName
+It's recommended to set the `WindowName` attribute to give the window a title. While `self.setWindowTitle()` can be used (and effort has been made to make sure it works correctly), there's a chance some interfaces may not be able modify the title once the GUI is running.
+
+#### WindowDockable
+Determine if the dockable variants of a window should be used.
 
 # Current Application
 
-The currently loaded program can be accessed by an attribute. For every window, `self.maya`, `self.nuke`, `self.houdini` and `self.standalone` can be checked.
+The currently loaded program can be accessed by an attribute. To run code within Maya for example, you'd check if `self.maya` is `True`. See the [`AbstractWindow.__init__`](https://github.com/Peter92/vfxwindow/blob/master/vfxwindow/abstract.py#L98-L108) method for a list of these attributes.
 
 # Callbacks
 
-Any callback is automatically closed if the window is closed or it crashed. So it's definitely recommended to create them with the provided ways. Groups can be provided if a requirement is to re-apply multiple at the same time (such as callbacks on the currently selected object).
+Any callback is automatically unregistered if the window is closed, so it's definitely recommended to use the helper methods to create them. If a requirement is to remove or pause a selection of callbacks at a later time, an optional `group` argument can be provided.
 
-These are mostly wrappers around the built in APIs, so the inputs should be the same. To remove callbacks, `self.removeCallbacks(group=None)` is used.
+These are wrappers around the built in APIs, so the inputs are the same as what would be used normally. To manually remove callbacks, use `self.removeCallbacks(group=None)`.
 
-
+    # Create callback for specific program version
     if self.maya:
         self.addCallbackScene('kAfterNew', self.newScene, group='sceneNew')
     elif self.nuke:
         self.addCallbackOnCreate(self.newScene, nodeClass='Root', group='sceneNew')
+
+    # Delete callback
+    self.removeCallback('sceneNew')
 
 ## Maya
 
@@ -71,13 +79,39 @@ These are mostly wrappers around the built in APIs, so the inputs should be the 
     self.addCallbackKnobChanged(func, nodeClass=None, group=None)
     self.addCallbackUpdateUI(func, nodeClass=None, group=None)
 
+## Blender
+
+    self.addCallbackFrameChangeAfter(func, persistent=True, group=None)
+    self.addCallbackFrameChangeBefore(func, persistent=True, group=None)
+    self.addCallbackGameAfter(func, persistent=True, group=None)
+    self.addCallbackGameBefore(func, persistent=True, group=None)
+    self.addCallbackLoadSceneAfter(func, persistent=True, group=None)
+    self.addCallbackLoadSceneBefore(func, persistent=True, group=None)
+    self.addCallbackRenderCancel(func, persistent=True, group=None)
+    self.addCallbackRenderComplete(func, persistent=True, group=None)
+    self.addCallbackRenderInit(func, persistent=True, group=None)
+    self.addCallbackRenderAfter(func, persistent=True, group=None)
+    self.addCallbackRenderBefore(func, persistent=True, group=None)
+    self.addCallbackRenderStats(func, persistent=True, group=None)
+    self.addCallbackRenderWrite(func, persistent=True, group=None)
+    self.addCallbackSaveSceneAfter(func, persistent=True, group=None)
+    self.addCallbackSaveSceneBefore(func, persistent=True, group=None)
+    self.addCallbackSceneUpdateAfter(func, persistent=True, group=None)
+    self.addCallbackSceneUpdateBefore(func, persistent=True, group=None)
+    self.addCallbackVersionUpdate(func, persistent=True, group=None)
+    self.addCallbackDepsgraphUpdateAfter(func, persistent=True, group=None)
+    self.addCallbackDepsgraphUpdateBefore(func, persistent=True, group=None)
+    self.addCallbackUndoAfter(func, persistent=True, group=None)
+    self.addCallbackUndoBefore(func, persistent=True, group=None)
+    self.addCallbackRedoAfter(func, persistent=True, group=None)
+    self.addCallbackRedoBefore(func, persistent=True, group=None)
 
 # Signals
 
-Signals can be handled in the same way as callbacks, with an option for pausing them. Pausing removes and recreates them, so alternate ways are recommended if performance is important.
+Signals can be handled in the same way as callbacks, with an option for pausing them.
 
     # Add the signal
-    self.signalConnect(inputWgt.textChanged, self.func, group='textChanged')
+    self.signalConnect(widget.textChanged, self.func, group='textChanged')
 
     # Pause the signal
     with self.signalPause('textChanged'):
@@ -94,12 +128,9 @@ Each program has different ways to defer execution, so it is all wrapped under `
 
 # Window Style
 
-It's possible to map the user interface colours to that of an application using `self.setWindowPalette(program, version=None)`.
+It's possible to map the user interface colours to that of an application using `self.setWindowPalette(program, version=None)`. If nothing happens, it's because I've found the current application will cause problems and have manually disabled it. While it might be fun having Maya look like Nuke, it'll start spitting out a ton of errors and will likely crash.
 
-**Important:** Only do this on standalone windows, as it changes the _entire_ application. While it might be fun having Maya look like Nuke, it actually breaks a lot of functionality.
-
-    if self.standalone:
-        self.setWindowPalette('Maya', 2018)
+    self.setWindowPalette('Maya', 2018)
 
 # Parent to Window
 
@@ -109,12 +140,12 @@ As each window needs to clean its own callbacks up, a special way must be used t
 
 Use `ChildWindow.instance(self)` inside the parent window to get the properly set up window.
 
-### Parented inside other widget (not recommended)
-
-Make sure `VFXWindow.clearWindowInstance(ChildWindow.WindowID)` is called when the widget closes.
-
     class ContainerWindow(VFXWindow):
         def __init__(self, parent=None, **kwargs):
             super(VFXWindow, self).__init__(parent, **kwargs)
 
             self.setCentralWidget(ChildWindow.instance(self).centralWidget())
+
+### Parented inside other widget (not recommended)
+
+Make sure `VFXWindow.clearWindowInstance(ChildWindow.WindowID)` is called when the widget closes.
